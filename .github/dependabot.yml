@@ -1,0 +1,39 @@
+version: 2
+updates:
+  # 後端：backend/SanringHaul.csproj（根目錄的 UsageMonitor.slnx 只引用這個專案，
+  # 不另列 / 以免同一批套件開兩份 PR）
+  - package-ecosystem: nuget
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    # Major 版本各自開 PR，minor／patch 合成一組。
+    groups:
+      nuget-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # 前端 Angular（npm，讀 frontend/package-lock.json）
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # 讓釘 SHA 的 action（與 `# vX.Y.Z` 註解）保持最新。
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        update-types:
+          - minor
+          - patch
