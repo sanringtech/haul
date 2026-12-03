@@ -1,0 +1,66 @@
+# Haul CI：每次 push main／PR 跑資安檢查，任何一項失敗就擋下（沿用 sanring-sso 的做法）。
+# 只做資安基線；建置與發佈在 release-windows.yml。
+# 第三方 action 與掃描工具映像一律釘在 commit SHA／digest（tag 可以被改指向，2025 年 tj-actions 事件就是這樣）。
+# 升級時：查新版的 SHA／digest，連同後面註解的版本號一起改。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-audit:
+    name: 套件已知漏洞（critical／high 擋下）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '10.0.x'
+      # npm audit 只讀 frontend/package-lock.json，不用先 npm ci
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+      - name: Restore（dotnet list package 要先 restore；目前沒有 packages.lock.json，不加 --locked-mode）
+        run: dotnet restore UsageMonitor.slnx
+      - name: NuGet 與 npm 漏洞檢查（豁免清單：docs/security/dependency-exemptions.yml）
+        run: python3 scripts/ci/check-dependency-audits.py
+
+  secrets:
+    name: 機密外洩掃描（整個 git 歷史）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: >-
+          docker run --rm -v "$PWD":/repo:ro
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*'
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner
+
+  sast:
+    name: 靜態分析（Semgrep）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 後端 C#（backend/）＋前端 Angular TypeScript（frontend/）。repo 沒有 Dockerfile、沒有 Python 應用程式碼。
+      # frontend/src/app/components/ui 是 UI 元件庫產生的程式碼，排除。
+      # 只擋 WARNING 以上；INFO 只顯示。
+      - name: semgrep
+        run: >-
+          docker run --rm -v "$PWD":/src:ro -w /src
+          semgrep/semgrep:1.179.0@sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b
+          semgrep scan --metrics=off
+          --config p/csharp --config p/typescript
+          --exclude frontend/src/app/components/ui --exclude tests --exclude '**/Migrations'
+          --severity WARNING --severity ERROR --error

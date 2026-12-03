@@ -1,0 +1,22 @@
+# 依賴弱點具名豁免（禁止靜默忽略；規則同 sanring-sso）
+#
+# CI（scripts/ci/check-dependency-audits.py）對 critical／high 預設阻擋。
+# 若暫時無法升級，在此新增一筆；缺欄位或 review_by 逾期 → CI 失敗。
+#
+# 欄位：
+#   ecosystem: npm | nuget
+#   id:        GHSA-…／CVE-…（npm 用 npm audit advisory URL 末段的 GHSA；nuget 用 advisory URL 末段或 CVE）
+#   package:   套件名（對照用）
+#   reason:    為何暫不修、風險可接受的理由
+#   review_by: YYYY-MM-DD（複審日；當天仍有效，翌日逾期）
+#   added:     YYYY-MM-DD（可選）
+#
+# 範例：
+#   exemptions:
+#     - ecosystem: npm
+#       id: GHSA-xxxx-xxxx-xxxx
+#       package: some-package
+#       reason: 只在建置時使用，不進執行期；上游尚無修正版
+#       review_by: 2027-01-31
+
+exemptions: []
